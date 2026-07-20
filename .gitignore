@@ -1,0 +1,10 @@
+﻿saved_model/
+__pycache__/
+*.pyc
+.cache/
+.streamlit/
+Reviews.csv
+*.xlsx
+*.xls
+.env
+venv/
