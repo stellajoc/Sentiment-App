@@ -10,28 +10,30 @@ from transformers import (
 
 from scipy.special import softmax
 
-# ----------------------------------
+# =====================================================
 # PAGE CONFIG
-# ----------------------------------
+# =====================================================
+
 st.set_page_config(
-    page_title="AI Sentiment & Emotion Analysis Dashboard",
-    page_icon="😊",
+    page_title="AI Sentiment & Emotion Dashboard",
+    page_icon="🤖",
     layout="wide"
 )
 
-# ----------------------------------
+# =====================================================
 # MODEL NAMES
-# ----------------------------------
+# =====================================================
+
 SENTIMENT_MODEL = "cardiffnlp/twitter-roberta-base-sentiment"
 EMOTION_MODEL = "SamLowe/roberta-base-go_emotions"
 
-# ----------------------------------
+# =====================================================
 # LOAD MODELS
-# ----------------------------------
-@st.cache_resource
+# =====================================================
+
+@st.cache_resource(show_spinner=True)
 def load_models():
 
-    # Sentiment Model
     sentiment_tokenizer = AutoTokenizer.from_pretrained(
         SENTIMENT_MODEL
     )
@@ -40,7 +42,6 @@ def load_models():
         SENTIMENT_MODEL
     )
 
-    # Emotion Model
     emotion_tokenizer = AutoTokenizer.from_pretrained(
         EMOTION_MODEL
     )
@@ -64,89 +65,125 @@ def load_models():
     emotion_model
 ) = load_models()
 
-# ----------------------------------
+# =====================================================
 # EMOTION EMOJIS
-# ----------------------------------
+# =====================================================
+
 emotion_emoji = {
-    "admiration": "👏",
-    "amusement": "😂",
-    "anger": "😠",
-    "annoyance": "😤",
-    "approval": "👍",
-    "caring": "🤗",
-    "confusion": "😕",
-    "curiosity": "🤔",
-    "desire": "😍",
-    "disappointment": "😞",
-    "disapproval": "👎",
-    "disgust": "🤢",
-    "embarrassment": "😳",
-    "excitement": "🤩",
-    "fear": "😨",
-    "gratitude": "🙏",
-    "grief": "😭",
-    "joy": "😊",
-    "love": "❤️",
-    "nervousness": "😰",
-    "optimism": "🌟",
-    "pride": "😎",
-    "realization": "💡",
-    "relief": "😌",
-    "remorse": "😔",
-    "sadness": "😢",
-    "surprise": "😲",
-    "neutral": "😐"
+
+    "admiration":"👏",
+    "amusement":"😂",
+    "anger":"😠",
+    "annoyance":"😤",
+    "approval":"👍",
+    "caring":"🤗",
+    "confusion":"😕",
+    "curiosity":"🤔",
+    "desire":"😍",
+    "disappointment":"😞",
+    "disapproval":"👎",
+    "disgust":"🤢",
+    "embarrassment":"😳",
+    "excitement":"🤩",
+    "fear":"😨",
+    "gratitude":"🙏",
+    "grief":"😭",
+    "joy":"😊",
+    "love":"❤️",
+    "nervousness":"😰",
+    "optimism":"🌟",
+    "pride":"😎",
+    "realization":"💡",
+    "relief":"😌",
+    "remorse":"😔",
+    "sadness":"😢",
+    "surprise":"😲",
+    "neutral":"😐"
+
 }
 
-# ----------------------------------
+# =====================================================
 # SIDEBAR
-# ----------------------------------
+# =====================================================
+
 with st.sidebar:
 
     st.title("📘 About")
 
-    st.info(
-        """
+    st.markdown("""
 ### AI Sentiment & Emotion Dashboard
 
-This application combines two transformer models.
+This application combines two Transformer models.
 
-### 😊 Sentiment Model
-CardiffNLP Twitter RoBERTa
+### 😊 Sentiment Analysis
 
-Outputs:
+**Model**
+- CardiffNLP Twitter RoBERTa
 
-- Positive
-- Neutral
-- Negative
+Outputs
+
+- 😊 Positive
+- 😐 Neutral
+- 😡 Negative
 
 ---
 
-### 😊 Emotion Model
+### ❤️ Emotion Detection
 
-GoEmotions RoBERTa
+**Model**
+- GoEmotions RoBERTa
 
-Detects 28 human emotions such as:
+Detects 28 emotions including:
 
 - Joy
 - Love
 - Anger
 - Sadness
 - Fear
-- Gratitude
 - Surprise
-- Optimism
+- Gratitude
 - Curiosity
-- and many more.
+- Optimism
+- Relief
+- Pride
+- Excitement
+- and many more...
+""")
+
+# =====================================================
+# APP TITLE
+# =====================================================
+
+st.title("🤖 AI Sentiment & Emotion Analysis Dashboard")
+
+st.write(
+    """
+Analyze text using two powerful Transformer models.
+
+- **CardiffNLP RoBERTa** for Sentiment Analysis
+- **GoEmotions RoBERTa** for Emotion Detection
 """
-    )
-    # ----------------------------------
+)
+
+st.markdown("---")
+# =====================================================
 # SENTIMENT ANALYSIS FUNCTION
-# ----------------------------------
+# =====================================================
+
 def analyze_sentiment(text):
 
+    text = str(text).strip()
+
+    if text == "":
+        return (
+            0.0,
+            1.0,
+            0.0,
+            "Neutral"
+        )
+
     encoded = sentiment_tokenizer(
-        str(text),
+        text,
         return_tensors="pt",
         truncation=True,
         max_length=512
@@ -156,21 +193,22 @@ def analyze_sentiment(text):
         output = sentiment_model(**encoded)
 
     scores = softmax(
-        output.logits.detach().numpy()[0]
+        output.logits.detach().cpu().numpy()[0]
     )
 
     negative = float(scores[0])
     neutral = float(scores[1])
     positive = float(scores[2])
 
-    if positive >= neutral and positive >= negative:
-        sentiment = "Positive"
+    sentiment_index = scores.argmax()
 
-    elif negative >= positive and negative >= neutral:
-        sentiment = "Negative"
+    sentiment_labels = [
+        "Negative",
+        "Neutral",
+        "Positive"
+    ]
 
-    else:
-        sentiment = "Neutral"
+    sentiment = sentiment_labels[sentiment_index]
 
     return (
         negative,
@@ -180,13 +218,31 @@ def analyze_sentiment(text):
     )
 
 
-# ----------------------------------
+# =====================================================
 # EMOTION ANALYSIS FUNCTION
-# ----------------------------------
+# =====================================================
+
 def analyze_emotion(text):
 
+    text = str(text).strip()
+
+    if text == "":
+        labels = list(
+            emotion_model.config.id2label.values()
+        )
+
+        scores = [0.0] * len(labels)
+
+        return (
+            "neutral",
+            "😐",
+            1.0,
+            scores,
+            labels
+        )
+
     encoded = emotion_tokenizer(
-        str(text),
+        text,
         return_tensors="pt",
         truncation=True,
         max_length=512
@@ -196,7 +252,7 @@ def analyze_emotion(text):
         output = emotion_model(**encoded)
 
     scores = softmax(
-        output.logits.detach().numpy()[0]
+        output.logits.detach().cpu().numpy()[0]
     )
 
     labels = list(
@@ -223,41 +279,27 @@ def analyze_emotion(text):
         scores,
         labels
     )
-
-
-# ----------------------------------
-# APP TITLE
-# ----------------------------------
-st.title("😊 AI Sentiment & Emotion Analysis Dashboard")
-
-st.write(
-    """
-Analyze text using two AI models:
-
-- **CardiffNLP Twitter RoBERTa** → Sentiment Analysis
-- **GoEmotions RoBERTa** → Emotion Detection
-"""
-)
-# ==================================
+# =====================================================
 # SINGLE TEXT ANALYSIS
-# ==================================
-st.header("✍️ Analyze Single Text")
+# =====================================================
+
+st.header("Analyze Single Text")
 
 text = st.text_area(
-    "Enter text below",
+    "Enter text",
     height=180,
-    placeholder="Type a review, tweet, message, or comment..."
+    placeholder="Type a customer review, tweet, message, or comment..."
 )
 
-if st.button("Analyze"):
+if st.button("🚀 Analyze Text", use_container_width=True):
 
-    if not text.strip():
+    if text.strip() == "":
 
         st.warning("Please enter some text.")
 
     else:
 
-        with st.spinner("Analyzing text..."):
+        with st.spinner("Analyzing..."):
 
             (
                 negative,
@@ -274,52 +316,55 @@ if st.button("Analyze"):
                 emotion_labels
             ) = analyze_emotion(text)
 
-        # ----------------------------
-        # SENTIMENT SCORES
-        # ----------------------------
+        # ============================================
+        # SENTIMENT METRICS
+        # ============================================
+
         st.subheader("📊 Sentiment Scores")
 
-        col1, col2, col3 = st.columns(3)
+        c1, c2, c3 = st.columns(3)
 
-        with col1:
-            st.metric(
-                "Negative 😡",
-                f"{negative:.2%}"
-            )
+        c1.metric(
+            "😡 Negative",
+            f"{negative:.2%}"
+        )
 
-        with col2:
-            st.metric(
-                "Neutral 😐",
-                f"{neutral:.2%}"
-            )
+        c2.metric(
+            "😐 Neutral",
+            f"{neutral:.2%}"
+        )
 
-        with col3:
-            st.metric(
-                "Positive 😊",
-                f"{positive:.2%}"
-            )
+        c3.metric(
+            "😊 Positive",
+            f"{positive:.2%}"
+        )
 
-        # ----------------------------
+        # ============================================
         # OVERALL SENTIMENT
-        # ----------------------------
+        # ============================================
+
         st.subheader("Overall Sentiment")
 
         if sentiment == "Positive":
+
             st.success("😊 Positive")
 
         elif sentiment == "Negative":
+
             st.error("😡 Negative")
 
         else:
+
             st.info("😐 Neutral")
 
-        # ----------------------------
+        # ============================================
         # DETECTED EMOTION
-        # ----------------------------
+        # ============================================
+
         st.subheader("Detected Emotion")
 
         st.success(
-            f"{emotion.title()} {emoji}"
+            f"{emoji} {emotion.title()}"
         )
 
         st.metric(
@@ -327,10 +372,11 @@ if st.button("Analyze"):
             f"{confidence:.2%}"
         )
 
-        # ----------------------------
+        # ============================================
         # SENTIMENT BAR CHART
-        # ----------------------------
-        sentiment_chart = pd.DataFrame({
+        # ============================================
+
+        sentiment_df = pd.DataFrame({
 
             "Sentiment": [
                 "Negative",
@@ -349,15 +395,17 @@ if st.button("Analyze"):
         st.subheader("📈 Sentiment Visualization")
 
         st.bar_chart(
-            sentiment_chart.set_index("Sentiment")
+            sentiment_df.set_index("Sentiment")
         )
 
-        # ----------------------------
-        # EMOTION CHART
-        # ----------------------------
+        # ============================================
+        # TOP 10 EMOTIONS
+        # ============================================
+
         emotion_df = pd.DataFrame({
 
             "Emotion": emotion_labels,
+
             "Score": emotion_scores
 
         })
@@ -375,36 +423,36 @@ if st.button("Analyze"):
             top10.set_index("Emotion")
         )
 
-        # ----------------------------
+        # ============================================
         # ALL EMOTION SCORES
-        # ----------------------------
+        # ============================================
+
         with st.expander("View All Emotion Scores"):
 
             display_df = emotion_df.copy()
 
-            display_df["Score"] = (
+            display_df["Confidence (%)"] = (
                 display_df["Score"] * 100
             ).round(2)
 
-            display_df.rename(
-                columns={
-                    "Score": "Confidence (%)"
-                },
-                inplace=True
+            display_df = display_df.drop(
+                columns="Score"
             )
 
             st.dataframe(
                 display_df,
                 use_container_width=True
             )
-                        # ----------------------------
-            # ==================================
-# FILE ANALYSIS
-# ==================================
-st.header("📂 Upload CSV or Excel File")
+
+st.markdown("---")
+# =====================================================
+# CSV / EXCEL FILE ANALYSIS
+# =====================================================
+
+st.header("📂 CSV / Excel Sentiment Analysis")
 
 uploaded_file = st.file_uploader(
-    "Choose a CSV or Excel file",
+    "Upload a CSV or Excel file",
     type=["csv", "xlsx"]
 )
 
@@ -412,13 +460,24 @@ if uploaded_file is not None:
 
     try:
 
-        # -----------------------------
+        # ============================================
         # READ FILE
-        # -----------------------------
-        if uploaded_file.name.endswith(".csv"):
+        # ============================================
+
+        if uploaded_file.name.lower().endswith(".csv"):
             df = pd.read_csv(uploaded_file)
         else:
             df = pd.read_excel(uploaded_file)
+
+        df = df.dropna(how="all")
+        df = df.reset_index(drop=True)
+
+        st.success("✅ File loaded successfully")
+
+        c1, c2 = st.columns(2)
+
+        c1.metric("Rows", len(df))
+        c2.metric("Columns", len(df.columns))
 
         st.subheader("Preview")
 
@@ -427,162 +486,287 @@ if uploaded_file is not None:
             use_container_width=True
         )
 
-        # -----------------------------
+        # ============================================
         # SELECT TEXT COLUMN
-        # -----------------------------
+        # ============================================
+
         text_column = st.selectbox(
-            "Select the text column",
+            "Select the column containing customer reviews",
             df.columns
         )
 
-        # -----------------------------
-        # ANALYZE FILE
-        # -----------------------------
-        if st.button("Analyze File"):
+        if df[text_column].isna().all():
+
+            st.error(
+                "The selected column contains only empty values."
+            )
+
+            st.stop()
+
+        df[text_column] = (
+            df[text_column]
+            .fillna("")
+            .astype(str)
+        )
+
+        # ============================================
+        # ANALYZE BUTTON
+        # ============================================
+
+        if st.button(
+            "🚀 Analyze File",
+            use_container_width=True
+        ):
+
+            progress_bar = st.progress(0)
+
+            status = st.empty()
+
+            total_rows = len(df)
 
             results = []
 
-            progress = st.progress(0)
+            status.info(
+                f"Analyzing {total_rows} reviews..."
+            )
 
-            total = len(df)
+            # ============================================
+            # LOOP THROUGH REVIEWS
+            # ============================================
 
-            with st.spinner("Analyzing reviews..."):
+            for index, review in enumerate(df[text_column]):
 
-                for i, value in enumerate(df[text_column]):
+                review = review.strip()
 
-                    text = "" if pd.isna(value) else str(value)
+                try:
 
-                    (
-                        negative,
-                        neutral,
-                        positive,
-                        sentiment
-                    ) = analyze_sentiment(text)
+                    # -----------------------------
+                    # EMPTY REVIEW
+                    # -----------------------------
 
-                    (
-                        emotion,
-                        emoji,
-                        confidence,
-                        emotion_scores,
-                        emotion_labels
-                    ) = analyze_emotion(text)
+                    if review == "":
 
-                    emotion_probability = {
+                        results.append({
 
-                        emotion_labels[j]:
-                        round(float(emotion_scores[j]) * 100, 2)
+                            "Review": "",
 
-                        for j in range(len(emotion_labels))
+                            "Sentiment": "Neutral",
 
-                    }
+                            "Negative (%)": 0,
+
+                            "Neutral (%)": 100,
+
+                            "Positive (%)": 0,
+
+                            "Emotion": "neutral",
+
+                            "Emotion Emoji": "😐",
+
+                            "Emotion Confidence (%)": 100
+
+                        })
+
+                    else:
+
+                        (
+                            negative,
+                            neutral,
+                            positive,
+                            sentiment
+                        ) = analyze_sentiment(review)
+
+                        (
+                            emotion,
+                            emoji,
+                            confidence,
+                            emotion_scores,
+                            emotion_labels
+                        ) = analyze_emotion(review)
+
+                        emotion_dict = {
+
+                            emotion_labels[i]:
+                            round(
+                                float(emotion_scores[i]) * 100,
+                                2
+                            )
+
+                            for i in range(
+                                len(emotion_labels)
+                            )
+
+                        }
+
+                        results.append({
+
+                            "Review": review,
+
+                            "Sentiment": sentiment,
+
+                            "Negative (%)":
+                                round(negative * 100, 2),
+
+                            "Neutral (%)":
+                                round(neutral * 100, 2),
+
+                            "Positive (%)":
+                                round(positive * 100, 2),
+
+                            "Emotion": emotion,
+
+                            "Emotion Emoji": emoji,
+
+                            "Emotion Confidence (%)":
+                                round(confidence * 100, 2),
+
+                            **emotion_dict
+
+                        })
+
+                except Exception as e:
 
                     results.append({
 
-                        "Review": text,
+                        "Review": review,
 
-                        "Negative (%)": round(negative * 100, 2),
+                        "Sentiment": "Error",
 
-                        "Neutral (%)": round(neutral * 100, 2),
+                        "Negative (%)": 0,
 
-                        "Positive (%)": round(positive * 100, 2),
+                        "Neutral (%)": 0,
 
-                        "Sentiment": sentiment,
+                        "Positive (%)": 0,
 
-                        "Emotion": emotion,
+                        "Emotion": "",
 
-                        "Emotion Emoji": emoji,
+                        "Emotion Emoji": "",
 
-                        "Emotion Confidence (%)":
-                            round(confidence * 100, 2),
-
-                        **emotion_probability
+                        "Emotion Confidence (%)": 0
 
                     })
 
-                    progress.progress((i + 1) / total)
+                progress_bar.progress(
+                    (index + 1) / total_rows
+                )
+
+                status.info(
+                    f"Processed {index + 1} of {total_rows} reviews"
+                )
+
+            # ============================================
+            # CREATE FINAL DATAFRAME
+            # ============================================
 
             result_df = pd.DataFrame(results)
 
             final_df = pd.concat(
-                [df.reset_index(drop=True), result_df],
+
+                [
+
+                    df.reset_index(drop=True),
+
+                    result_df.reset_index(drop=True)
+
+                ],
+
                 axis=1
+
             )
 
-            st.success("✅ Analysis Complete!")
+            progress_bar.empty()
 
-            st.subheader("Analyzed Dataset")
+            status.success(
+                "✅ Analysis completed successfully!"
+            )
+
+            st.subheader("📋 Analysis Results")
 
             st.dataframe(
                 final_df,
                 use_container_width=True
             )
-
-            # ==========================================
+            # =====================================================
             # SENTIMENT SUMMARY
-            # ==========================================
-            st.subheader("🥧 Overall Sentiment Distribution")
+            # =====================================================
 
-            sentiment_summary = (
+            st.markdown("---")
+            st.header("📊 Sentiment Analysis Summary")
+
+            sentiment_count = (
                 final_df["Sentiment"]
                 .value_counts()
-                .rename_axis("Sentiment")
-                .reset_index(name="Count")
+                .reindex(
+                    ["Positive", "Neutral", "Negative"],
+                    fill_value=0
+                )
             )
 
-            sentiment_summary["Percentage"] = (
-                sentiment_summary["Count"]
-                / sentiment_summary["Count"].sum()
-                * 100
-            ).round(2)
+            total_reviews = sentiment_count.sum()
 
-            # Three metrics
-            positive_pct = sentiment_summary.loc[
-                sentiment_summary["Sentiment"] == "Positive",
-                "Percentage"
-            ].sum()
+            sentiment_summary = pd.DataFrame({
 
-            neutral_pct = sentiment_summary.loc[
-                sentiment_summary["Sentiment"] == "Neutral",
-                "Percentage"
-            ].sum()
+                "Sentiment": sentiment_count.index,
 
-            negative_pct = sentiment_summary.loc[
-                sentiment_summary["Sentiment"] == "Negative",
-                "Percentage"
-            ].sum()
+                "Count": sentiment_count.values,
 
-            col1, col2, col3 = st.columns(3)
+                "Percentage": (
+                    sentiment_count.values
+                    / total_reviews
+                    * 100
+                ).round(2)
 
-            col1.metric(
+            })
+
+            # =====================================================
+            # METRICS
+            # =====================================================
+
+            c1, c2, c3 = st.columns(3)
+
+            c1.metric(
                 "😊 Positive",
-                f"{positive_pct:.2f}%"
+                f"{sentiment_summary.loc[0,'Percentage']:.2f}%"
             )
 
-            col2.metric(
+            c2.metric(
                 "😐 Neutral",
-                f"{neutral_pct:.2f}%"
+                f"{sentiment_summary.loc[1,'Percentage']:.2f}%"
             )
 
-            col3.metric(
+            c3.metric(
                 "😡 Negative",
-                f"{negative_pct:.2f}%"
+                f"{sentiment_summary.loc[2,'Percentage']:.2f}%"
             )
 
-            # Table
-            st.subheader("Sentiment Summary")
+            # =====================================================
+            # SUMMARY TABLE
+            # =====================================================
+
+            st.subheader("📋 Sentiment Distribution")
 
             st.dataframe(
                 sentiment_summary,
                 use_container_width=True
             )
 
-            # Donut Chart
+            # =====================================================
+            # DONUT CHART
+            # =====================================================
+
+            st.subheader("🥧 Overall Sentiment Distribution")
+
             fig = px.pie(
+
                 sentiment_summary,
+
                 names="Sentiment",
+
                 values="Count",
-                hole=0.50,
-                title="Overall Sentiment Distribution"
+
+                hole=0.60,
+
+                title="Customer Review Sentiment"
+
             )
 
             fig.update_traces(
@@ -598,74 +782,117 @@ if uploaded_file is not None:
                 fig,
                 use_container_width=True
             )
-                        # ==========================================
-            # TOP 10 DETECTED EMOTIONS
-            # ==========================================
-            st.subheader("😊 Top 10 Detected Emotions")
 
-            emotion_columns = emotion_labels
+            # =====================================================
+            # DOMINANT SENTIMENT
+            # =====================================================
 
-            emotion_average = (
-                final_df[emotion_columns]
-                .mean()
-                .sort_values(ascending=False)
-                .head(10)
-            )
+            dominant = sentiment_summary.sort_values(
+                "Count",
+                ascending=False
+            ).iloc[0]
 
-            emotion_summary = emotion_average.reset_index()
+            if dominant["Sentiment"] == "Positive":
 
-            emotion_summary.columns = [
-                "Emotion",
-                "Average Confidence (%)"
+                st.success(
+                    f"😊 Overall sentiment is **POSITIVE** ({dominant['Percentage']:.2f}%)."
+                )
+
+            elif dominant["Sentiment"] == "Negative":
+
+                st.error(
+                    f"😡 Overall sentiment is **NEGATIVE** ({dominant['Percentage']:.2f}%)."
+                )
+
+            else:
+
+                st.info(
+                    f"😐 Overall sentiment is **NEUTRAL** ({dominant['Percentage']:.2f}%)."
+                )
+
+            # =====================================================
+            # TOP 10 EMOTIONS
+            # =====================================================
+
+            st.markdown("---")
+            st.subheader("😊 Top 10 Average Emotions")
+
+            emotion_columns = [
+                col
+                for col in final_df.columns
+                if col in emotion_model.config.id2label.values()
             ]
 
-            st.bar_chart(
-                emotion_summary.set_index("Emotion")
-            )
+            if len(emotion_columns) > 0:
 
-            st.dataframe(
-                emotion_summary,
-                use_container_width=True
-            )
+                emotion_summary = (
 
-            # ==========================================
-            # MOST COMMON EMOTION
-            # ==========================================
-            top_emotion = emotion_summary.iloc[0]["Emotion"]
-            top_score = emotion_summary.iloc[0]["Average Confidence (%)"]
+                    final_df[emotion_columns]
 
-            st.success(
-                f"🏆 Most Common Emotion: "
-                f"**{top_emotion.title()}** ({top_score:.2f}%)"
-            )
+                    .mean()
 
-            # ==========================================
-            # DOWNLOAD RESULTS
-            # ==========================================
+                    .sort_values(ascending=False)
+
+                    .head(10)
+
+                    .reset_index()
+
+                )
+
+                emotion_summary.columns = [
+
+                    "Emotion",
+                    "Average Score (%)"
+
+                ]
+
+                st.bar_chart(
+                    emotion_summary.set_index("Emotion")
+                )
+
+                st.dataframe(
+                    emotion_summary,
+                    use_container_width=True
+                )
+
+            # =====================================================
+            # DOWNLOAD BUTTON
+            # =====================================================
+
+            st.markdown("---")
+
+            st.subheader("📥 Download Results")
+
             csv = final_df.to_csv(
                 index=False
             ).encode("utf-8")
 
             st.download_button(
-                label="📥 Download Results CSV",
+
+                label="📥 Download Analyzed CSV",
+
                 data=csv,
+
                 file_name="sentiment_emotion_results.csv",
-                mime="text/csv"
+
+                mime="text/csv",
+
+                use_container_width=True
+
             )
 
+            st.success("🎉 Analysis completed successfully!")
     except Exception as e:
-
         st.error(
-            f"❌ Error: {e}"
+            f"❌ Error while processing file:\n\n{e}"
         )
-
-
-# ==========================================
+# =====================================================
 # FOOTER
-# ==========================================
+# =====================================================
+
 st.markdown("---")
 
 st.caption(
-    "Powered by ❤️ CardiffNLP Twitter RoBERTa Sentiment Model "
-    "and SamLowe GoEmotions RoBERTa"
+    "❤️ Powered by CardiffNLP RoBERTa Sentiment Analysis + SamLowe GoEmotions"
 )
+        
